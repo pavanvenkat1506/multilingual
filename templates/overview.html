@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Dataset Overview{% endblock %}
+{% block page_title %}Dataset Overview &amp; Extracted Audio Features{% endblock %}
+{% block page_subtitle %}Inspect preprocessing metrics, metadata completeness, duplicates, and acoustic features{% endblock %}
+
+{% block content %}
+{% if not dataset or not overview or overview.total_samples == 0 %}
+<div class="ss-card p-4 text-center">
+  <p class="mb-2">No recordings found. Upload audio files first.</p>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Go to Dataset Upload</a>
+</div>
+{% else %}
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-2">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Total Files</div>
+      <div class="fs-4 fw-bold">{{ overview.total_samples }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-2">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Valid Files</div>
+      <div class="fs-4 fw-bold text-success">{{ overview.valid_samples }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-2">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Invalid Files</div>
+      <div class="fs-4 fw-bold text-danger">{{ overview.invalid_samples }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-2">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Duplicates</div>
+      <div class="fs-4 fw-bold text-warning">{{ overview.duplicate_samples }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-2">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Missing Meta</div>
+      <div class="fs-4 fw-bold text-secondary">{{ overview.missing_metadata_samples }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-2">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Total Duration</div>
+      <div class="fs-4 fw-bold text-primary">{{ overview.total_duration_sec }}s</div>
+    </div>
+  </div>
+</div>
+
+<!-- Distribution Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="ss-card p-3">
+      <h6 class="fw-bold mb-3">Audio Duration Distribution</h6>
+      <div class="ss-chart-box"><canvas id="durationChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="ss-card p-3">
+      <h6 class="fw-bold mb-3">Language Distribution (Metadata-Based)</h6>
+      <div class="ss-chart-box"><canvas id="overviewLangChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Extracted Audio Features Table -->
+<div class="ss-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0">Extracted Audio Features &amp; Preprocessing Table</h6>
+    <div class="d-flex gap-2">
+      <input type="text" class="form-control form-control-sm" placeholder="Search filename, speaker, language..." data-table-search="featuresTable" style="width: 240px;">
+      <select class="form-select form-select-sm" data-table-filter="featuresTable" style="width: 150px;">
+        <option value="">All Statuses</option>
+        <option value="valid">Valid Only</option>
+        <option value="invalid">Invalid Only</option>
+        <option value="duplicate">Duplicates</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="ss-table-wrapper">
+    <table id="featuresTable" class="table table-hover table-sm align-middle small">
+      <thead class="table-light sticky-top">
+        <tr>
+          <th>Filename</th>
+          <th>Language</th>
+          <th>Speaker</th>
+          <th>Meta</th>
+          <th>Duration (s)</th>
+          <th>SR (Hz)</th>
+          <th>Ch</th>
+          <th>RMS Energy</th>
+          <th>ZCR</th>
+          <th>Spectral Centroid</th>
+          <th>Peak Amp</th>
+          <th>MFCC (1–3)</th>
+          <th>Flags</th>
+          <th>Listen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr data-filter-value="{% if not r.is_valid %}invalid{% elif r.is_duplicate %}duplicate{% else %}valid{% endif %}">
+          <td class="fw-medium">{{ r.original_filename }}</td>
+          <td><span class="badge bg-light text-dark border">{{ r.language }}</span></td>
+          <td>{{ r.speaker_id }}</td>
+          <td>
+            <span class="badge {% if r.metadata_status == 'Complete' %}bg-success-subtle text-success{% elif r.metadata_status == 'Incomplete' %}bg-warning-subtle text-warning{% else %}bg-secondary-subtle text-secondary{% endif %}">
+              {{ r.metadata_status }}
+            </span>
+          </td>
+          <td>{{ r.duration_sec }}</td>
+          <td>{{ r.sample_rate }}</td>
+          <td>{{ r.channels }}</td>
+          <td>{{ r.rms_energy }}</td>
+          <td>{{ r.zcr }}</td>
+          <td>{{ r.spectral_centroid }}</td>
+          <td>{{ r.peak_amplitude }}</td>
+          <td title="13 MFCC Means: {{ r.mfcc_summary }}">
+            {% if r.mfcc_summary %}{{ r.mfcc_summary[:3] | join(', ') }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if not r.is_valid %}
+              <span class="badge bg-danger" title="{{ r.validation_error }}">Invalid</span>
+            {% endif %}
+            {% if r.is_duplicate %}
+              <span class="badge bg-warning text-dark" title="{{ r.duplicate_reason }}">Duplicate</span>
+            {% endif %}
+            {% if r.is_valid and not r.is_duplicate %}
+              <span class="badge bg-success">OK</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if r.is_valid %}
+            <audio controls preload="none" style="height: 28px; width: 150px;">
+              <source src="{{ url_for('serve_audio_file', file_id=r.id) }}">
+            </audio>
+            {% else %}
+            <span class="text-muted">N/A</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if overview and overview.total_samples > 0 %}
+<script>
+const durBins = {{ duration_bins | tojson }};
+renderSpeechSetChart("durationChart", {
+  type: "bar",
+  data: {
+    labels: Object.keys(durBins),
+    datasets: [{ label: "Recordings", data: Object.values(durBins), backgroundColor: "#4f46e5", borderRadius: 6 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+});
+
+const ovLang = {{ overview.language_distribution | tojson }};
+renderSpeechSetChart("overviewLangChart", {
+  type: "bar",
+  data: {
+    labels: Object.keys(ovLang),
+    datasets: [{ label: "Recordings", data: Object.values(ovLang), backgroundColor: "#0d9488", borderRadius: 6 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+});
+</script>
+{% endif %}
+{% endblock %}

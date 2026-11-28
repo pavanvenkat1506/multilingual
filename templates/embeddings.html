@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Speech Embeddings{% endblock %}
+{% block page_title %}Wav2Vec2 XLS-R Speech Embeddings{% endblock %}
+{% block page_subtitle %}Extract pretrained multilingual speech representations and inspect cosine similarity &amp; 2D PCA structure{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="ss-card p-4 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-cpu text-primary me-2"></i>XLS-R Model Configuration</h6>
+      <div class="small mb-3">
+        <div><strong>PyTorch:</strong> {{ env_status.torch_version }}</div>
+        <div><strong>Execution Device:</strong> <span class="badge bg-secondary">{{ env_status.device | upper }}</span></div>
+        <div><strong>Transformers Ready:</strong>
+          {% if env_status.transformers_available %}
+            <span class="badge bg-success">Yes</span>
+          {% else %}
+            <span class="badge bg-danger">Unavailable ({{ env_status.import_error }})</span>
+          {% endif %}
+        </div>
+        {% if dataset and dataset.embeddings_model %}
+        <div class="mt-2 p-2 bg-success-subtle text-success rounded">
+          <strong>Extracted Model:</strong> {{ dataset.embeddings_model }}<br>
+          <strong>Embedding Dimension:</strong> {{ dataset.embeddings_dim }}-D float32
+        </div>
+        {% endif %}
+      </div>
+
+      {% if dataset %}
+      <form method="post" data-loading-text="Loading Wav2Vec2 XLS-R model &amp; extracting speech embeddings (first download may take a few minutes)...">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Pretrained XLS-R Checkpoint</label>
+          <select name="model_name" class="form-select form-select-sm">
+            {% for m in env_status.available_models %}
+            <option value="{{ m }}" {% if (dataset.embeddings_model or env_status.default_model) == m %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Max Audio Length per Clip (seconds, CPU-safe cap)</label>
+          <input type="number" step="1" min="5" max="120" name="max_duration_sec" value="30" class="form-control form-control-sm">
+        </div>
+        <button type="submit" class="btn btn-primary w-100" {% if not env_status.transformers_available %}disabled{% endif %}>
+          <i class="bi bi-play-circle me-1"></i> Extract Wav2Vec2 XLS-R Embeddings
+        </button>
+      </form>
+      {% else %}
+      <a href="{{ url_for('upload_page') }}" class="btn btn-outline-primary btn-sm">Upload a Dataset First</a>
+      {% endif %}
+
+      <div class="small text-muted mt-3">
+        <strong>Procedure:</strong> Each valid audio file is loaded and resampled to the model's 16,000 Hz mono requirement, passed once through the cached XLS-R encoder in <code>eval()</code> mode with <code>torch.no_grad()</code>, and mean-pooled across time steps.
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="ss-card p-4 h-100">
+      <h6 class="fw-bold mb-3">2D PCA Projection of Extracted XLS-R Embeddings</h6>
+      {% if pca_points %}
+        <div class="small text-muted mb-2">
+          PC1 explains {{ pca_points[0].pc1_var }}% variance · PC2 explains {{ pca_points[0].pc2_var }}% variance (colored by language)
+        </div>
+        <div class="ss-chart-box"><canvas id="pcaScatterChart"></canvas></div>
+      {% else %}
+        <div class="text-center text-muted py-5">
+          <i class="bi bi-scatter-chart fs-1 d-block mb-2"></i>
+          Extract Wav2Vec2 XLS-R embeddings to visualize speech representation diversity.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if diversity_summary %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Embedded Clips</div>
+      <div class="fs-4 fw-bold">{{ diversity_summary.sample_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Embedding Dim</div>
+      <div class="fs-4 fw-bold text-primary">{{ dataset.embeddings_dim }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Mean Cosine Similarity</div>
+      <div class="fs-4 fw-bold">{{ diversity_summary.mean_cosine_similarity }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Mean Cosine Distance</div>
+      <div class="fs-4 fw-bold text-success">{{ diversity_summary.mean_cosine_distance }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if similarity_preview %}
+<div class="ss-card p-3">
+  <h6 class="fw-bold mb-3">Most Dissimilar Recording Pairs (Cosine Similarity &amp; Distance)</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle small mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Recording A</th>
+          <th>Lang A</th>
+          <th>Recording B</th>
+          <th>Lang B</th>
+          <th>Cosine Similarity</th>
+          <th>Cosine Distance (1 − Sim)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in similarity_preview %}
+        <tr>
+          <td>{{ p.file_a }}</td>
+          <td><span class="badge bg-light text-dark border">{{ p.lang_a }}</span></td>
+          <td>{{ p.file_b }}</td>
+          <td><span class="badge bg-light text-dark border">{{ p.lang_b }}</span></td>
+          <td>{{ p.cosine_similarity }}</td>
+          <td class="fw-bold text-primary">{{ p.cosine_distance }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if pca_points %}
+<script>
+const pcaPoints = {{ pca_points | tojson }};
+const palette = ["#4f46e5", "#0d9488", "#f59e0b", "#ec4899", "#64748b", "#0284c7"];
+const byLang = {};
+pcaPoints.forEach(pt => {
+  if (!byLang[pt.language]) byLang[pt.language] = [];
+  byLang[pt.language].push({ x: pt.x, y: pt.y, label: pt.filename, speaker: pt.speaker_id });
+});
+const datasets = Object.keys(byLang).map((lang, idx) => ({
+  label: lang,
+  data: byLang[lang],
+  backgroundColor: palette[idx % palette.length],
+  pointRadius: 6
+}));
+renderSpeechSetChart("pcaScatterChart", {
+  type: "scatter",
+  data: { datasets },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      tooltip: {
+        callbacks: {
+          label: ctx => `${ctx.dataset.label}: ${ctx.raw.label} (${ctx.raw.speaker})`
+        }
+      }
+    }
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

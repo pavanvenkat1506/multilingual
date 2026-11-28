@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}SpeechSet Dashboard{% endblock %}
+{% block page_subtitle %}Real-time overview of your uploaded multilingual speech dataset and valuation pipeline{% endblock %}
+
+{% block content %}
+{% if not dataset or not overview or overview.total_samples == 0 %}
+<div class="ss-card p-5 text-center">
+  <div class="mb-3">
+    <span class="badge bg-primary-subtle text-primary p-3 rounded-circle fs-3">
+      <i class="bi bi-mic-fill"></i>
+    </span>
+  </div>
+  <h4 class="fw-bold">Welcome to SpeechSet</h4>
+  <p class="text-muted mx-auto" style="max-width: 600px;">
+    Upload your multilingual speech recordings (WAV, MP3, FLAC, OGG) and optional CSV metadata
+    to inspect audio quality, extract Wav2Vec2 XLS-R speech embeddings, and compare intelligent
+    training-set selection strategies.
+  </p>
+  <div class="d-flex justify-content-center gap-2 mt-3">
+    <a href="{{ url_for('upload_page') }}" class="btn btn-primary">
+      <i class="bi bi-cloud-arrow-up me-1"></i> Upload Speech Dataset
+    </a>
+    <a href="{{ url_for('about_page') }}" class="btn btn-outline-secondary">
+      <i class="bi bi-info-circle me-1"></i> How SpeechSet Works
+    </a>
+  </div>
+</div>
+{% else %}
+
+<!-- Workflow Progress -->
+<div class="ss-card p-3 mb-4">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+    <h6 class="fw-bold mb-0"><i class="bi bi-diagram-3 me-1 text-primary"></i> Analysis Pipeline Progress — {{ dataset.name }}</h6>
+    <span class="badge bg-light text-dark border">Dataset ID #{{ dataset.id }}</span>
+  </div>
+  <div class="row g-2">
+    <div class="col-6 col-md">
+      <a href="{{ url_for('upload_page') }}" class="text-decoration-none text-reset">
+        <div class="ss-pipeline-step {% if pipeline_status.uploaded %}done{% endif %}">
+          <i class="bi {% if pipeline_status.uploaded %}bi-check-circle-fill text-success{% else %}bi-circle text-muted{% endif %}"></i>
+          <div class="small fw-semibold">1. Upload</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-6 col-md">
+      <a href="{{ url_for('overview_page') }}" class="text-decoration-none text-reset">
+        <div class="ss-pipeline-step {% if pipeline_status.preprocessed %}done{% endif %}">
+          <i class="bi {% if pipeline_status.preprocessed %}bi-check-circle-fill text-success{% else %}bi-circle text-muted{% endif %}"></i>
+          <div class="small fw-semibold">2. Preprocess &amp; Features</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-6 col-md">
+      <a href="{{ url_for('quality_page') }}" class="text-decoration-none text-reset">
+        <div class="ss-pipeline-step {% if pipeline_status.quality_scored %}done{% endif %}">
+          <i class="bi {% if pipeline_status.quality_scored %}bi-check-circle-fill text-success{% else %}bi-circle text-muted{% endif %}"></i>
+          <div class="small fw-semibold">3. Quality Scoring</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-6 col-md">
+      <a href="{{ url_for('embeddings_page') }}" class="text-decoration-none text-reset">
+        <div class="ss-pipeline-step {% if pipeline_status.embeddings_ready %}done{% endif %}">
+          <i class="bi {% if pipeline_status.embeddings_ready %}bi-check-circle-fill text-success{% else %}bi-circle text-muted{% endif %}"></i>
+          <div class="small fw-semibold">4. XLS-R Embeddings</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-12 col-md">
+      <a href="{{ url_for('comparison_page') }}" class="text-decoration-none text-reset">
+        <div class="ss-pipeline-step {% if pipeline_status.selection_run %}done{% endif %}">
+          <i class="bi {% if pipeline_status.selection_run %}bi-check-circle-fill text-success{% else %}bi-circle text-muted{% endif %}"></i>
+          <div class="small fw-semibold">5. Selection &amp; Compare</div>
+        </div>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="ss-card ss-kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="ss-kpi-label">Total Recordings</div>
+        <div class="ss-kpi-value">{{ overview.total_samples }}</div>
+        <div class="small text-muted mt-1">{{ overview.valid_samples }} valid · {{ overview.invalid_samples }} invalid</div>
+      </div>
+      <span class="ss-kpi-icon bg-primary-subtle text-primary"><i class="bi bi-file-earmark-music"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="ss-card ss-kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="ss-kpi-label">Total Valid Duration</div>
+        <div class="ss-kpi-value">{{ overview.total_duration_sec }}s</div>
+        <div class="small text-muted mt-1">{{ (overview.total_duration_sec / 60.0) | round(2) }} minutes total</div>
+      </div>
+      <span class="ss-kpi-icon bg-info-subtle text-info"><i class="bi bi-clock-history"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="ss-card ss-kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="ss-kpi-label">Unique Speakers</div>
+        <div class="ss-kpi-value">{{ overview.total_unique_speakers }}</div>
+        <div class="small text-muted mt-1">{{ overview.missing_metadata_samples }} missing/incomplete meta</div>
+      </div>
+      <span class="ss-kpi-icon bg-success-subtle text-success"><i class="bi bi-people-fill"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="ss-card ss-kpi-card d-flex justify-content-between align-items-start">
+      <div>
+        <div class="ss-kpi-label">Avg Quality Score</div>
+        <div class="ss-kpi-value">{{ overview.average_quality_score }}<span class="fs-6 text-muted fw-normal">/100</span></div>
+        <div class="small text-muted mt-1">{{ overview.duplicate_samples }} duplicate files flagged</div>
+      </div>
+      <span class="ss-kpi-icon bg-warning-subtle text-warning"><i class="bi bi-award-fill"></i></span>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-3">Language Distribution</h6>
+      <div class="ss-chart-box"><canvas id="dashLangChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-3">Audio Quality Distribution</h6>
+      <div class="ss-chart-box"><canvas id="dashQualityChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-3">Speaker Representation</h6>
+      <div class="ss-chart-box"><canvas id="dashSpeakerChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Activity & Latest Selection Runs -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="ss-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0">Latest Selection Runs</h6>
+        <a href="{{ url_for('comparison_page') }}" class="btn btn-sm btn-outline-primary">Compare Methods</a>
+      </div>
+      {% if latest_runs %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Method</th>
+              <th>Selected</th>
+              <th>Speaker Cov.</th>
+              <th>Avg Quality</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for key, run in latest_runs.items() %}
+            <tr>
+              <td class="fw-medium">{{ run.metrics.method_label }}</td>
+              <td>{{ run.metrics.selected_samples }} ({{ run.metrics.selection_ratio_pct }}%)</td>
+              <td>{{ run.metrics.speaker_coverage_pct }}%</td>
+              <td>{{ run.metrics.average_quality_score }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No selection runs executed yet. Go to <a href="{{ url_for('selection_page') }}">Intelligent Selection</a> to run one.</p>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-2">Recent Activity Log</h6>
+      {% if recent_history %}
+      <ul class="list-group list-group-flush small">
+        {% for h in recent_history %}
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span><span class="badge bg-light text-dark border me-1">{{ h.event_type }}</span> {{ h.summary }}</span>
+          <span class="text-muted text-nowrap ms-2">{{ h.created_at }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-muted small mb-0">No activity logged yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if overview and overview.total_samples > 0 %}
+<script>
+const langData = {{ overview.language_distribution | tojson }};
+const qualData = {{ overview.quality_distribution | tojson }};
+const spkData = {{ overview.speaker_distribution | tojson }};
+
+renderSpeechSetChart("dashLangChart", {
+  type: "doughnut",
+  data: {
+    labels: Object.keys(langData),
+    datasets: [{ data: Object.values(langData), backgroundColor: ["#4f46e5", "#0d9488", "#f59e0b", "#ec4899", "#64748b", "#06b6d4"] }]
+  },
+  options: { responsive: true, maintainAspectRatio: false }
+});
+
+renderSpeechSetChart("dashQualityChart", {
+  type: "bar",
+  data: {
+    labels: Object.keys(qualData),
+    datasets: [{ label: "Recordings", data: Object.values(qualData), backgroundColor: "#0d9488", borderRadius: 6 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+});
+
+const spkLabels = Object.keys(spkData).slice(0, 12);
+const spkValues = spkLabels.map(k => spkData[k]);
+renderSpeechSetChart("dashSpeakerChart", {
+  type: "bar",
+  data: {
+    labels: spkLabels,
+    datasets: [{ label: "Clips", data: spkValues, backgroundColor: "#4f46e5", borderRadius: 6 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+});
+</script>
+{% endif %}
+{% endblock %}

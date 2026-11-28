@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Dataset Upload{% endblock %}
+{% block page_title %}Dataset Upload &amp; Management{% endblock %}
+{% block page_subtitle %}Upload multilingual audio recordings (WAV, MP3, FLAC, OGG) and optional CSV metadata{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="ss-card p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-cloud-arrow-up text-primary me-2"></i>Upload Audio &amp; Metadata</h5>
+        <a href="{{ url_for('download_metadata_template') }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-filetype-csv me-1"></i> Sample CSV Template
+        </a>
+      </div>
+
+      <form method="post" enctype="multipart/form-data" data-loading-text="Uploading, preprocessing audio, and extracting features...">
+        <input type="hidden" name="action" value="upload_audio">
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Target Dataset</label>
+          <div class="d-flex gap-3 mb-2">
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="dataset_mode" id="modeNew" value="new" checked onchange="toggleDatasetMode()">
+              <label class="form-check-label" for="modeNew">Create New Dataset</label>
+            </div>
+            {% if all_datasets %}
+            <div class="form-check">
+              <input class="form-check-input" type="radio" name="dataset_mode" id="modeExisting" value="existing" onchange="toggleDatasetMode()">
+              <label class="form-check-label" for="modeExisting">Append to Existing Dataset</label>
+            </div>
+            {% endif %}
+          </div>
+
+          <div id="newDatasetFields" class="row g-2">
+            <div class="col-md-6">
+              <input type="text" class="form-control" name="dataset_name" placeholder="e.g., MultilingualASR_Batch1">
+            </div>
+            <div class="col-md-6">
+              <input type="text" class="form-control" name="dataset_description" placeholder="Optional description">
+            </div>
+          </div>
+
+          {% if all_datasets %}
+          <div id="existingDatasetField" class="d-none mt-2">
+            <select class="form-select" name="existing_dataset_id">
+              {% for ds in all_datasets %}
+              <option value="{{ ds.id }}" {% if dataset and dataset.id == ds.id %}selected{% endif %}>#{{ ds.id }} — {{ ds.name }} ({{ ds.total_files }} files)</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Audio Files (Multiple Supported)</label>
+          <input class="form-control" type="file" name="audio_files" multiple required accept=".wav,.mp3,.flac,.ogg,.m4a,.aac">
+          <div class="form-text">Supported extensions: {{ supported_extensions | join(', ') }}. Invalid or corrupted files are safely flagged without crashing.</div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Metadata CSV File (Optional)</label>
+          <input class="form-control" type="file" name="metadata_csv" accept=".csv">
+          <div class="form-text">
+            Expected columns: <code>filename</code>, <code>speaker_id</code>, <code>language</code> (Telugu, English, Tamil, Hindi), and optional <code>transcript</code>.
+            Files without reliable metadata are marked <code>Unknown</code> (languages are never guessed).
+          </div>
+        </div>
+
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="normalizeAudio" name="normalize_audio" checked>
+          <label class="form-check-label" for="normalizeAudio">Standardize processed copy to 16 kHz mono WAV with peak normalization</label>
+        </div>
+
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-upload me-1"></i> Upload &amp; Run Preprocessing
+        </button>
+      </form>
+    </div>
+
+    {% if dataset %}
+    <div class="ss-card p-4 mt-4">
+      <h6 class="fw-bold mb-2"><i class="bi bi-tags me-1 text-teal"></i>Attach / Update Metadata CSV for "{{ dataset.name }}"</h6>
+      <p class="text-muted small">Uploaded audio without metadata earlier? Upload a CSV now to update speaker IDs, languages, transcripts, and recalculate quality scores.</p>
+      <form method="post" enctype="multipart/form-data" class="row g-2 align-items-center" data-loading-text="Updating metadata and recalculating quality scores...">
+        <input type="hidden" name="action" value="update_metadata">
+        <input type="hidden" name="dataset_id" value="{{ dataset.id }}">
+        <div class="col-md-8">
+          <input type="file" name="metadata_csv" class="form-control form-control-sm" accept=".csv" required>
+        </div>
+        <div class="col-md-4">
+          <button type="submit" class="btn btn-outline-primary btn-sm w-100">Apply Metadata CSV</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="ss-card p-4 mb-4">
+      <h6 class="fw-bold mb-3"><i class="bi bi-collection me-1"></i> Stored Datasets</h6>
+      {% if all_datasets %}
+      <div class="list-group list-group-flush">
+        {% for ds in all_datasets %}
+        <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-semibold">
+              <a href="{{ url_for('set_dataset', dataset_id=ds.id, next=url_for('overview_page')) }}" class="text-decoration-none">
+                #{{ ds.id }} {{ ds.name }}
+              </a>
+              {% if dataset and dataset.id == ds.id %}<span class="badge bg-primary ms-1">Active</span>{% endif %}
+            </div>
+            <div class="small text-muted">
+              {{ ds.total_files }} files · {{ ds.total_duration_sec }}s · {{ ds.duplicate_files }} dupes · {{ ds.invalid_files }} invalid
+            </div>
+          </div>
+          <form method="post" action="{{ url_for('delete_dataset', dataset_id=ds.id) }}" onsubmit="return confirm('Delete dataset {{ ds.name }}?');">
+            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No datasets uploaded yet.</p>
+      {% endif %}
+    </div>
+
+    {% if files %}
+    <div class="ss-card p-4">
+      <h6 class="fw-bold mb-2">Uploaded Files in "{{ dataset.name }}" ({{ files | length }})</h6>
+      <div class="table-responsive" style="max-height: 310px;">
+        <table class="table table-sm small align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Filename</th>
+              <th>Size</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in files %}
+            <tr>
+              <td class="text-truncate" style="max-width: 180px;" title="{{ f.original_filename }}">{{ f.original_filename }}</td>
+              <td>{{ (f.file_size_bytes / 1024.0) | round(1) }} KB</td>
+              <td>
+                {% if not f.is_valid %}
+                  <span class="badge bg-danger">Invalid</span>
+                {% elif f.is_duplicate %}
+                  <span class="badge bg-warning text-dark">Duplicate</span>
+                {% else %}
+                  <span class="badge bg-success">Valid</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleDatasetMode() {
+  const isNew = document.getElementById("modeNew").checked;
+  const newFields = document.getElementById("newDatasetFields");
+  const existingField = document.getElementById("existingDatasetField");
+  if (newFields) newFields.classList.toggle("d-none", !isNew);
+  if (existingField) existingField.classList.toggle("d-none", isNew);
+}
+</script>
+{% endblock %}

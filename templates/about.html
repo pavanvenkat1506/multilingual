@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}About Project{% endblock %}
+{% block page_title %}About SpeechSet{% endblock %}
+{% block page_subtitle %}Multilingual Speech Training-Set Selection and Data Valuation Platform — Technical Architecture &amp; Scope{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="ss-card p-4 mb-4">
+      <h5 class="fw-bold mb-2">Project Objective</h5>
+      <p class="text-muted">
+        <strong>SpeechSet</strong> analyzes multilingual speech datasets (supporting Telugu, English, Tamil, Hindi, and additional metadata-tagged languages) and helps researchers curate compact, high-quality, speaker-balanced, and acoustically diverse training subsets before expensive ASR/speech model fine-tuning.
+      </p>
+      <h6 class="fw-bold mt-3">Problems Addressed</h6>
+      <ul class="small mb-0">
+        <li>Low-quality, silent, clipped, very short, or noisy recordings degrading ASR/TTS training.</li>
+        <li>Exact and near-duplicate speech recordings inflating dataset size without adding information.</li>
+        <li>Missing or incomplete speaker/language metadata (explicitly flagged without guessing).</li>
+        <li>Unequal speaker representation where a few speakers dominate the training split.</li>
+        <li>Inefficient random subset selection versus principled quality, speaker-balanced, and XLS-R diversity selection.</li>
+      </ul>
+    </div>
+
+    <div class="ss-card p-4 mb-4">
+      <h5 class="fw-bold mb-3">Implemented vs. Future Enhancements</h5>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="p-3 border rounded bg-success-subtle h-100">
+            <h6 class="fw-bold text-success"><i class="bi bi-check-circle-fill me-1"></i> Implemented Features</h6>
+            <ul class="small mb-0">
+              <li>Multi-format audio ingestion (WAV, MP3, FLAC, OGG) &amp; CSV metadata validation.</li>
+              <li>Mono conversion, 16 kHz resampling, peak normalization, SHA-256 &amp; waveform fingerprint deduplication.</li>
+              <li>Feature extraction: RMS, ZCR, Spectral Centroid, Peak Amplitude, 13 MFCCs, Duration, Sample Rate.</li>
+              <li>Transparent 0–100 heuristic audio quality scoring &amp; breakdown.</li>
+              <li>Pretrained Wav2Vec2 XLS-R speech embedding extraction (PyTorch + Hugging Face Transformers).</li>
+              <li>4 selection methods: Random, Balanced-Speaker, Quality-Based, Greedy Max-Min Cosine Diversity.</li>
+              <li>SQLite persistence, interactive Chart.js dashboards, CSV &amp; ZIP exports.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="p-3 border rounded bg-light h-100">
+            <h6 class="fw-bold text-secondary"><i class="bi bi-lightbulb me-1"></i> Future Enhancements</h6>
+            <ul class="small mb-0">
+              <li>Automatic Spoken Language Identification (LID) when metadata is absent.</li>
+              <li>Neural MOS estimation (e.g., DNSMOS / NISQA) &amp; ASR transcript WER verification.</li>
+              <li>Submodular facility-location optimization and k-means embedding clustering.</li>
+              <li>Async background task queue (Celery/RQ) for 100k+ utterance corpora.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="ss-card p-4 mb-4">
+      <h6 class="fw-bold mb-2">Mathematical Formulas</h6>
+      <div class="ss-formula-box mb-2">Speaker Coverage (%) = (Selected Unique Speakers / Total Unique Speakers) &times; 100</div>
+      <div class="ss-formula-box mb-2">Selection Ratio (%) = (Selected Samples / Total Samples) &times; 100</div>
+      <div class="ss-formula-box mb-2">Cosine Similarity = (A &middot; B) / (||A|| &times; ||B||)</div>
+      <div class="ss-formula-box">Cosine Distance = 1 &minus; Cosine Similarity</div>
+    </div>
+
+    <div class="ss-card p-4">
+      <h6 class="fw-bold mb-2">Quality Scoring Transparency</h6>
+      <p class="small text-muted">
+        Quality scores are deterministic signal heuristics and do <strong>not</strong> measure transcript correctness or human-perceived MOS quality.
+      </p>
+      <ul class="small mb-0">
+        {% for r in rubric %}
+        <li><strong>{{ r.component }}</strong> ({{ r.max_points }} pts): {{ r.rule }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

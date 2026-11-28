@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Audio Quality Analysis{% endblock %}
+{% block page_title %}Audio Quality Analysis{% endblock %}
+{% block page_subtitle %}Transparent heuristic signal quality assessment (0–100) and acoustic issue detection{% endblock %}
+
+{% block content %}
+{% if not dataset or not overview or overview.total_samples == 0 %}
+<div class="ss-card p-4 text-center">
+  <p class="mb-2">No recordings found. Upload audio files first.</p>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Go to Dataset Upload</a>
+</div>
+{% else %}
+
+<div class="alert alert-info border shadow-sm mb-4">
+  <div class="fw-bold"><i class="bi bi-info-circle-fill me-1"></i> Heuristic Quality Score Disclaimer</div>
+  <div class="small">
+    Scores (0–100) are calculated deterministically from signal-level acoustic heuristics (duration, speech activity, volume, clipping, estimated noise dynamic range) and metadata completeness.
+    <strong>They do not measure transcript accuracy or actual human-perceived (MOS) speech quality.</strong>
+  </div>
+</div>
+
+<!-- Category Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Good Quality (&ge;75)</div>
+      <div class="fs-3 fw-bold text-success">{{ overview.quality_distribution.get('Good', 0) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Medium Quality (45–74)</div>
+      <div class="fs-3 fw-bold text-warning">{{ overview.quality_distribution.get('Medium', 0) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Low Quality (&lt;45)</div>
+      <div class="fs-3 fw-bold text-danger">{{ overview.quality_distribution.get('Low', 0) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="ss-card p-3">
+      <div class="ss-kpi-label">Invalid / Unreadable</div>
+      <div class="fs-3 fw-bold text-secondary">{{ overview.quality_distribution.get('Invalid', 0) }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts & Rubric -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-5">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-3">Quality Score Histogram</h6>
+      <div class="ss-chart-box"><canvas id="qualityHistChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-2">Transparent Scoring Rubric (Total = 100 Points)</h6>
+      <div class="table-responsive">
+        <table class="table table-sm small mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Component</th>
+              <th>Max</th>
+              <th>Rule</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in rubric %}
+            <tr>
+              <td class="fw-semibold">{{ item.component }}</td>
+              <td>{{ item.max_points }}</td>
+              <td>{{ item.rule }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Individual Scores Table -->
+<div class="ss-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h6 class="fw-bold mb-0">Individual Audio Quality Scores</h6>
+    <div class="d-flex gap-2">
+      <input type="text" class="form-control form-control-sm" placeholder="Search filename or issue..." data-table-search="qualityTable" style="width: 220px;">
+      <select class="form-select form-select-sm" data-table-filter="qualityTable" style="width: 150px;">
+        <option value="">All Categories</option>
+        <option value="good">Good</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+        <option value="invalid">Invalid</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="ss-table-wrapper">
+    <table id="qualityTable" class="table table-hover table-sm align-middle small">
+      <thead class="table-light sticky-top">
+        <tr>
+          <th>Filename</th>
+          <th>Score</th>
+          <th>Category</th>
+          <th>Duration</th>
+          <th>Active Speech</th>
+          <th>Clipping</th>
+          <th>Est. SNR (dB)</th>
+          <th>Breakdown (D/S/V/C/N/M)</th>
+          <th>Detected Issues</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        {% set bd = r.quality_breakdown %}
+        <tr data-filter-value="{{ r.quality_category | lower }}">
+          <td class="fw-medium">{{ r.original_filename }}</td>
+          <td class="fw-bold">{{ r.quality_score }}</td>
+          <td>
+            <span class="badge badge-{{ r.quality_category | lower }}">{{ r.quality_category }}</span>
+          </td>
+          <td>{{ r.duration_sec }}s</td>
+          <td>{{ (r.active_speech_ratio * 100) | round(1) }}%</td>
+          <td>{{ (r.clipping_ratio * 100) | round(3) }}%</td>
+          <td>{{ r.estimated_snr_db }}</td>
+          <td class="text-muted">
+            {{ bd.get('duration_pts', 0) }}/{{ bd.get('speech_activity_pts', 0) }}/{{ bd.get('volume_pts', 0) }}/{{ bd.get('clipping_pts', 0) }}/{{ bd.get('noise_snr_pts', 0) }}/{{ bd.get('metadata_penalty', 0) }}
+          </td>
+          <td>
+            {% if r.quality_issues %}
+              {% for iss in r.quality_issues %}
+                <span class="badge bg-light text-danger border border-danger-subtle me-1 mb-1">{{ iss }}</span>
+              {% endfor %}
+            {% else %}
+              <span class="text-success"><i class="bi bi-check-lg"></i> Clean</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if overview and overview.total_samples > 0 %}
+<script>
+const scoreBins = {{ score_bins | tojson }};
+renderSpeechSetChart("qualityHistChart", {
+  type: "bar",
+  data: {
+    labels: Object.keys(scoreBins),
+    datasets: [{
+      label: "Recordings",
+      data: Object.values(scoreBins),
+      backgroundColor: ["#ef4444", "#f97316", "#eab308", "#22c55e", "#15803d"],
+      borderRadius: 6
+    }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+});
+</script>
+{% endif %}
+{% endblock %}

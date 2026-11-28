@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Reports & Downloads{% endblock %}
+{% block page_title %}Reports &amp; Exports{% endblock %}
+{% block page_subtitle %}Download CSV datasets, quality reports, comparison matrices, ZIP audio archives, and summary reports{% endblock %}
+
+{% block content %}
+{% if not dataset %}
+<div class="ss-card p-4 text-center">
+  <p class="mb-2">No active dataset selected.</p>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Upload Dataset</a>
+</div>
+{% else %}
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold"><i class="bi bi-table text-primary me-1"></i> Full Dataset Analysis CSV</h6>
+      <p class="small text-muted">All recordings with metadata, acoustic features (RMS, ZCR, Spectral Centroid, Peak), quality scores, and duplicate flags.</p>
+      <a href="{{ url_for('export_report', report_type='dataset_csv') }}" class="btn btn-sm btn-outline-primary">Download Dataset CSV</a>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold"><i class="bi bi-shield-check text-success me-1"></i> Audio Quality Report CSV</h6>
+      <p class="small text-muted">Detailed heuristic quality scores (0–100), point-by-point scoring breakdown, and detected issues.</p>
+      <a href="{{ url_for('export_report', report_type='quality_csv') }}" class="btn btn-sm btn-outline-success">Download Quality CSV</a>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold"><i class="bi bi-file-earmark-text text-info me-1"></i> Summary Report &amp; Comparison</h6>
+      <p class="small text-muted">Actual dataset statistics and latest selection comparison metrics.</p>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('export_report', report_type='summary_md') }}" class="btn btn-sm btn-outline-dark">Summary (.md)</a>
+        {% if runs %}
+        <a href="{{ url_for('export_report', report_type='comparison_csv') }}" class="btn btn-sm btn-outline-info">Comparison CSV</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Selection Run Exports -->
+<div class="ss-card p-3 mb-4">
+  <h6 class="fw-bold mb-3">Selection Run Exports (Metadata CSV &amp; Audio ZIP Archive)</h6>
+  {% if runs %}
+  <div class="table-responsive">
+    <table class="table table-sm align-middle small mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Run ID</th>
+          <th>Method</th>
+          <th>Selected</th>
+          <th>Speaker Coverage</th>
+          <th>Avg Quality</th>
+          <th>Timestamp</th>
+          <th>Downloads</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in runs %}
+        <tr>
+          <td>#{{ r.id }}</td>
+          <td class="fw-semibold">{{ r.metrics.method_label }}</td>
+          <td>{{ r.metrics.selected_samples }} ({{ r.metrics.selection_ratio_pct }}%)</td>
+          <td>{{ r.metrics.speaker_coverage_pct }}%</td>
+          <td>{{ r.metrics.average_quality_score }}</td>
+          <td class="text-muted">{{ r.created_at }}</td>
+          <td class="d-flex gap-1">
+            <a href="{{ url_for('export_report', report_type='selected_csv', run_id=r.id) }}" class="btn btn-xs btn-outline-primary py-0 px-2">CSV</a>
+            <a href="{{ url_for('export_report', report_type='selected_zip', run_id=r.id) }}" class="btn btn-xs btn-outline-success py-0 px-2">ZIP (Raw)</a>
+            <a href="{{ url_for('export_report', report_type='selected_zip', run_id=r.id, processed='1') }}" class="btn btn-xs btn-outline-secondary py-0 px-2">ZIP (16kHz WAV)</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-muted small mb-0">No selection runs executed yet. Run a selection in <a href="{{ url_for('selection_page') }}">Intelligent Selection</a> to export selected subsets.</p>
+  {% endif %}
+</div>
+
+<!-- Generated Summary Preview & History -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-2">Generated Summary Report Preview</h6>
+      {% if summary_data %}
+      <pre class="bg-light p-3 rounded border small mb-0" style="max-height: 360px; overflow: auto; white-space: pre-wrap;">{{ summary_data.markdown_report }}</pre>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="ss-card p-3 h-100">
+      <h6 class="fw-bold mb-2">SQLite Analysis History</h6>
+      {% if history %}
+      <div class="table-responsive" style="max-height: 360px;">
+        <table class="table table-sm small mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Event</th>
+              <th>Summary</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for h in history %}
+            <tr>
+              <td><span class="badge bg-light text-dark border">{{ h.event_type }}</span></td>
+              <td>{{ h.summary }}</td>
+              <td class="text-muted text-nowrap">{{ h.created_at }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted small mb-0">No history events recorded.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

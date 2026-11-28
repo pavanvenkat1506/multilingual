@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SpeechSet{% endblock %} — Multilingual Speech Selection &amp; Valuation</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <div id="loadingOverlay" class="ss-loading-overlay">
+    <div class="ss-card p-4 text-center shadow-lg" style="max-width: 380px;">
+      <div class="spinner-border text-primary mb-3" role="status"></div>
+      <h6 class="fw-bold mb-1" id="loadingOverlayText">Processing...</h6>
+      <p class="text-muted small mb-0">Please wait while SpeechSet completes the operation.</p>
+    </div>
+  </div>
+
+  <div class="ss-wrapper">
+    <aside id="ssSidebar" class="ss-sidebar">
+      <div class="ss-brand">
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-primary rounded-3 p-2"><i class="bi bi-soundwave fs-5"></i></span>
+          <div>
+            <div class="ss-brand-title">SpeechSet</div>
+            <div class="ss-brand-sub">Training-Set Valuation</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="ss-nav">
+        <a href="{{ url_for('index') }}" class="ss-nav-link {% if request.endpoint == 'index' %}active{% endif %}">
+          <i class="bi bi-grid-1x2-fill"></i> Home / Dashboard
+        </a>
+        <a href="{{ url_for('upload_page') }}" class="ss-nav-link {% if request.endpoint == 'upload_page' %}active{% endif %}">
+          <i class="bi bi-cloud-arrow-up-fill"></i> Dataset Upload
+        </a>
+        <a href="{{ url_for('overview_page') }}" class="ss-nav-link {% if request.endpoint == 'overview_page' %}active{% endif %}">
+          <i class="bi bi-bar-chart-line-fill"></i> Dataset Overview
+        </a>
+        <a href="{{ url_for('quality_page') }}" class="ss-nav-link {% if request.endpoint == 'quality_page' %}active{% endif %}">
+          <i class="bi bi-shield-check"></i> Audio Quality Analysis
+        </a>
+        <a href="{{ url_for('embeddings_page') }}" class="ss-nav-link {% if request.endpoint == 'embeddings_page' %}active{% endif %}">
+          <i class="bi bi-cpu-fill"></i> Speech Embeddings
+        </a>
+        <a href="{{ url_for('selection_page') }}" class="ss-nav-link {% if request.endpoint == 'selection_page' %}active{% endif %}">
+          <i class="bi bi-funnel-fill"></i> Intelligent Selection
+        </a>
+        <a href="{{ url_for('comparison_page') }}" class="ss-nav-link {% if request.endpoint == 'comparison_page' %}active{% endif %}">
+          <i class="bi bi-columns-gap"></i> Dataset Comparison
+        </a>
+        <a href="{{ url_for('reports_page') }}" class="ss-nav-link {% if request.endpoint == 'reports_page' %}active{% endif %}">
+          <i class="bi bi-file-earmark-arrow-down-fill"></i> Reports &amp; Downloads
+        </a>
+        <hr class="border-secondary opacity-25 my-2">
+        <a href="{{ url_for('about_page') }}" class="ss-nav-link {% if request.endpoint == 'about_page' %}active{% endif %}">
+          <i class="bi bi-info-circle-fill"></i> About Project
+        </a>
+      </nav>
+
+      <div class="p-3 border-top border-secondary border-opacity-25 small text-secondary">
+        <div>Supported Languages:</div>
+        <div class="text-light fw-medium mt-1">Telugu · English · Tamil · Hindi</div>
+      </div>
+    </aside>
+
+    <div class="ss-main">
+      <header class="ss-topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button id="sidebarToggle" class="btn btn-outline-secondary btn-sm d-lg-none" type="button">
+            <i class="bi bi-list"></i>
+          </button>
+          <div>
+            <h5 class="mb-0 fw-bold">{% block page_title %}Dashboard{% endblock %}</h5>
+            <div class="text-muted small">{% block page_subtitle %}Multilingual Speech Training-Set Selection &amp; Data Valuation{% endblock %}</div>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          {% if all_datasets %}
+          <form method="get" action="{{ url_for(request.endpoint or 'index') }}" class="d-flex align-items-center gap-2">
+            <label for="globalDatasetSelect" class="small text-muted text-nowrap mb-0">Active Dataset:</label>
+            <select id="globalDatasetSelect" name="dataset_id" class="form-select form-select-sm" style="min-width: 210px;" onchange="this.form.submit()">
+              {% for ds in all_datasets %}
+                <option value="{{ ds.id }}" {% if active_dataset and active_dataset.id == ds.id %}selected{% endif %}>
+                  #{{ ds.id }} — {{ ds.name }} ({{ ds.total_files }})
+                </option>
+              {% endfor %}
+            </select>
+          </form>
+          {% else %}
+          <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg"></i> Upload Dataset
+          </a>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="ss-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, msg in messages %}
+              <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                {{ msg }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

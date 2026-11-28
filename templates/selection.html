@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Intelligent Sample Selection{% endblock %}
+{% block page_title %}Intelligent Speech Sample Selection{% endblock %}
+{% block page_subtitle %}Select optimal training subsets using Random, Balanced-Speaker, Quality-Based, or XLS-R Diversity strategies{% endblock %}
+
+{% block content %}
+{% if not dataset or not records %}
+<div class="ss-card p-4 text-center">
+  <p class="mb-2">No dataset recordings available.</p>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Upload Dataset</a>
+</div>
+{% else %}
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="ss-card p-4 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-sliders text-primary me-2"></i>Configure Selection Run</h6>
+      <form method="post" data-loading-text="Running intelligent sample selection...">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Selection Method</label>
+          <select name="method" id="selectionMethodSelect" class="form-select form-select-sm" onchange="updateSelectionInputs()">
+            {% for key, meta in methods.items() %}
+            <option value="{{ key }}" {% if selection_result and selection_result.method == key %}selected{% endif %}>{{ meta.label }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text" id="methodStrategyHint"></div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Target Sample Count (N)</label>
+          <input type="number" name="target_count" min="1" max="{{ records | length }}" value="{{ selection_result.target_count if selection_result else [1, (records | length // 2)] | max }}" class="form-control form-control-sm" required>
+          <div class="form-text">Total recordings in dataset: {{ records | length }}</div>
+        </div>
+
+        <div class="mb-3" id="seedGroup">
+          <label class="form-label small fw-semibold">Random Seed (Reproducibility)</label>
+          <input type="number" name="seed" value="42" class="form-control form-control-sm">
+        </div>
+
+        <div class="mb-3" id="qualityGroup">
+          <label class="form-label small fw-semibold">Minimum Quality Score Threshold (0–100)</label>
+          <input type="number" step="1" min="0" max="100" name="min_quality" value="50" class="form-control form-control-sm">
+        </div>
+
+        <div class="mb-3" id="speakerCapGroup">
+          <label class="form-label small fw-semibold">Max Samples per Speaker (Optional)</label>
+          <input type="number" min="1" name="max_per_speaker" placeholder="Leave blank for automatic balancing" class="form-control form-control-sm">
+        </div>
+
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="excludeDupes" name="exclude_duplicates" checked>
+          <label class="form-check-label small" for="excludeDupes">Exclude duplicate recordings</label>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100">
+          <i class="bi bi-funnel-fill me-1"></i> Run Sample Selection
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    {% if selection_result %}
+    {% set m = selection_result.metrics %}
+    <div class="ss-card p-4 h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h6 class="fw-bold mb-0">{{ selection_result.method_label }} — Results</h6>
+          <div class="small text-muted">{{ selection_result.strategy }}</div>
+        </div>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('export_report', report_type='selected_csv', run_id=selection_result.run_id) }}" class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-filetype-csv me-1"></i> Selected CSV
+          </a>
+          <a href="{{ url_for('export_report', report_type='selected_zip', run_id=selection_result.run_id) }}" class="btn btn-sm btn-outline-success">
+            <i class="bi bi-file-zip me-1"></i> Export ZIP
+          </a>
+        </div>
+      </div>
+
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+          <div class="p-2 border rounded bg-light">
+            <div class="ss-kpi-label">Selection Ratio</div>
+            <div class="fs-5 fw-bold">{{ m.selected_samples }}/{{ m.total_samples }} ({{ m.selection_ratio_pct }}%)</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="p-2 border rounded bg-light">
+            <div class="ss-kpi-label">Speaker Coverage</div>
+            <div class="fs-5 fw-bold text-primary">{{ m.selected_unique_speakers }}/{{ m.total_unique_speakers }} ({{ m.speaker_coverage_pct }}%)</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="p-2 border rounded bg-light">
+            <div class="ss-kpi-label">Avg Quality</div>
+            <div class="fs-5 fw-bold text-success">{{ m.average_quality_score }}/100</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="p-2 border rounded bg-light">
+            <div class="ss-kpi-label">Selected Duration</div>
+            <div class="fs-5 fw-bold">{{ m.selected_duration_sec }}s</div>
+          </div>
+        </div>
+      </div>
+
+      {% if selected_vs_unselected %}
+      <div class="ss-chart-box" style="height: 230px;"><canvas id="selVsUnselChart"></canvas></div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="ss-card p-5 text-center h-100 d-flex flex-column justify-content-center">
+      <i class="bi bi-funnel fs-1 text-primary mb-2"></i>
+      <h6 class="fw-bold">Run a Selection Strategy</h6>
+      <p class="text-muted small mb-0">Choose a selection method on the left and click "Run Sample Selection" to inspect selected recordings and valuation metrics.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if selection_result %}
+<div class="ss-card p-3">
+  <h6 class="fw-bold mb-3">Selected Audio Recordings ({{ selection_result.selected_records | length }})</h6>
+  <div class="ss-table-wrapper">
+    <table class="table table-sm table-hover align-middle small mb-0">
+      <thead class="table-light sticky-top">
+        <tr>
+          <th>ID</th>
+          <th>Filename</th>
+          <th>Speaker</th>
+          <th>Language</th>
+          <th>Duration (s)</th>
+          <th>Quality Score</th>
+          <th>Category</th>
+          <th>Has Embedding</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in selection_result.selected_records %}
+        <tr>
+          <td>#{{ r.id }}</td>
+          <td class="fw-medium">{{ r.original_filename }}</td>
+          <td>{{ r.speaker_id }}</td>
+          <td><span class="badge bg-light text-dark border">{{ r.language }}</span></td>
+          <td>{{ r.duration_sec }}</td>
+          <td class="fw-bold">{{ r.quality_score }}</td>
+          <td><span class="badge badge-{{ r.quality_category | lower }}">{{ r.quality_category }}</span></td>
+          <td>{% if r.has_embedding %}<span class="badge bg-success-subtle text-success">Yes</span>{% else %}<span class="text-muted">No</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const methodHints = {
+  random: "Uniform random sampling with configurable seed.",
+  balanced_speaker: "Round-robin across speakers to maximize speaker coverage and balance.",
+  quality: "Selects top-scoring recordings above the quality threshold.",
+  diversity: "Uses Wav2Vec2 XLS-R embeddings + Greedy Max-Min Cosine Distance."
+};
+
+function updateSelectionInputs() {
+  const sel = document.getElementById("selectionMethodSelect");
+  if (!sel) return;
+  const val = sel.value;
+  const hint = document.getElementById("methodStrategyHint");
+  if (hint) hint.textContent = methodHints[val] || "";
+  document.getElementById("seedGroup").style.display = (val === "random") ? "block" : "none";
+  document.getElementById("qualityGroup").style.display = (val === "quality") ? "block" : "none";
+  document.getElementById("speakerCapGroup").style.display = (val === "balanced_speaker") ? "block" : "none";
+}
+updateSelectionInputs();
+
+{% if selected_vs_unselected %}
+const svu = {{ selected_vs_unselected | tojson }};
+renderSpeechSetChart("selVsUnselChart", {
+  type: "bar",
+  data: {
+    labels: ["Avg Quality Score", "Avg Duration (s)", "Sample Count"],
+    datasets: [
+      { label: "Selected Subset", data: [svu.selected_avg_quality, svu.selected_avg_duration, svu.selected_count], backgroundColor: "#4f46e5", borderRadius: 6 },
+      { label: "Unselected Valid Pool", data: [svu.unselected_avg_quality, svu.unselected_avg_duration, svu.unselected_count], backgroundColor: "#94a3b8", borderRadius: 6 }
+    ]
+  },
+  options: { responsive: true, maintainAspectRatio: false }
+});
+{% endif %}
+</script>
+{% endblock %}

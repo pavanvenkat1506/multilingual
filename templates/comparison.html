@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Dataset Comparison{% endblock %}
+{% block page_title %}Dataset Valuation &amp; Selection Method Comparison{% endblock %}
+{% block page_subtitle %}Side-by-side comparison of Random, Balanced-Speaker, Quality-Based, and Diversity-Based selection{% endblock %}
+
+{% block content %}
+{% if not dataset or not overview or overview.total_samples == 0 %}
+<div class="ss-card p-4 text-center">
+  <p class="mb-2">No dataset recordings available.</p>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Upload Dataset</a>
+</div>
+{% else %}
+
+<!-- Run All 4 Methods Form -->
+<div class="ss-card p-3 mb-4">
+  <form method="post" class="row g-2 align-items-end" data-loading-text="Running and evaluating all 4 selection strategies...">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Target Samples (N)</label>
+      <input type="number" name="target_count" min="1" max="{{ overview.total_samples }}" value="{{ [1, (overview.valid_samples // 2)] | max }}" class="form-control form-control-sm" required>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Random Seed</label>
+      <input type="number" name="seed" value="42" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Min Quality</label>
+      <input type="number" name="min_quality" min="0" max="100" value="50" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" name="exclude_duplicates" id="compExclDup" checked>
+        <label class="form-check-label small" for="compExclDup">Exclude Dupes</label>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <button type="submit" class="btn btn-primary btn-sm w-100">
+        <i class="bi bi-play-fill me-1"></i> Run &amp; Compare All 4 Methods
+      </button>
+    </div>
+  </form>
+</div>
+
+{% if comparisons %}
+<!-- Comparison Table -->
+<div class="ss-card p-3 mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h6 class="fw-bold mb-0">Selection Method Valuation Matrix</h6>
+    <a href="{{ url_for('export_report', report_type='comparison_csv') }}" class="btn btn-sm btn-outline-primary">
+      <i class="bi bi-download me-1"></i> Export Comparison CSV
+    </a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm align-middle small mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Method</th>
+          <th>Total Samples</th>
+          <th>Selected</th>
+          <th>Selection Ratio (%)</th>
+          <th>Total Speakers</th>
+          <th>Selected Speakers</th>
+          <th>Speaker Coverage (%)</th>
+          <th>Avg Quality</th>
+          <th>Duration (s)</th>
+          <th>Mean Cosine Dist.</th>
+          <th>Languages Selected</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in comparisons %}
+        <tr>
+          <td class="fw-bold">{{ c.method_label }}</td>
+          <td>{{ c.total_samples }}</td>
+          <td>{{ c.selected_samples }}</td>
+          <td>{{ c.selection_ratio_pct }}%</td>
+          <td>{{ c.total_unique_speakers }}</td>
+          <td>{{ c.selected_unique_speakers }}</td>
+          <td class="fw-bold text-primary">{{ c.speaker_coverage_pct }}%</td>
+          <td class="fw-bold text-success">{{ c.average_quality_score }}</td>
+          <td>{{ c.selected_duration_sec }}s</td>
+          <td>{{ c.mean_cosine_distance if c.mean_cosine_distance is not none else 'N/A' }}</td>
+          <td>
+            {% for lang, cnt in c.language_distribution.items() %}
+              <span class="badge bg-light text-dark border">{{ lang }}: {{ cnt }}</span>
+            {% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Comparison Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="ss-card p-3">
+      <h6 class="fw-bold mb-3">Speaker Coverage (%) &amp; Average Quality Score</h6>
+      <div class="ss-chart-box"><canvas id="compMetricsChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="ss-card p-3">
+      <h6 class="fw-bold mb-3">Selected Duration (s) &amp; Mean Cosine Distance</h6>
+      <div class="ss-chart-box"><canvas id="compDivChart"></canvas></div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="ss-card p-4 text-center mb-4">
+  <p class="text-muted mb-0">Click <strong>"Run &amp; Compare All 4 Methods"</strong> above to generate the side-by-side comparison dashboard.</p>
+</div>
+{% endif %}
+
+<!-- Valuation Formulas Reference -->
+<div class="ss-card p-3">
+  <h6 class="fw-bold mb-2">Exact Valuation Formulas Used</h6>
+  <div class="row g-2 small">
+    <div class="col-md-6">
+      <div class="ss-formula-box">Speaker Coverage (%) = (Selected Unique Speakers / Total Unique Speakers) &times; 100</div>
+    </div>
+    <div class="col-md-6">
+      <div class="ss-formula-box">Selection Ratio (%) = (Selected Samples / Total Samples) &times; 100</div>
+    </div>
+    <div class="col-md-6">
+      <div class="ss-formula-box">Cosine Similarity = (A &middot; B) / (||A|| &times; ||B||)</div>
+    </div>
+    <div class="col-md-6">
+      <div class="ss-formula-box">Cosine Distance = 1 &minus; Cosine Similarity</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if comparisons %}
+<script>
+const comps = {{ comparisons | tojson }};
+const labels = comps.map(c => c.method_label);
+
+renderSpeechSetChart("compMetricsChart", {
+  type: "bar",
+  data: {
+    labels,
+    datasets: [
+      { label: "Speaker Coverage (%)", data: comps.map(c => c.speaker_coverage_pct), backgroundColor: "#4f46e5", borderRadius: 6 },
+      { label: "Avg Quality Score", data: comps.map(c => c.average_quality_score), backgroundColor: "#0d9488", borderRadius: 6 }
+    ]
+  },
+  options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } }
+});
+
+renderSpeechSetChart("compDivChart", {
+  type: "bar",
+  data: {
+    labels,
+    datasets: [
+      { label: "Selected Duration (s)", data: comps.map(c => c.selected_duration_sec), backgroundColor: "#f59e0b", borderRadius: 6, yAxisID: "y" },
+      { label: "Mean Cosine Distance", data: comps.map(c => c.mean_cosine_distance || 0), backgroundColor: "#ec4899", borderRadius: 6, yAxisID: "y1" }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    scales: {
+      y: { type: "linear", position: "left", beginAtZero: true },
+      y1: { type: "linear", position: "right", beginAtZero: true, grid: { drawOnChartArea: false } }
+    }
+  }
+});
+</script>
+{% endif %}
+{% endblock %}
